@@ -1,0 +1,18 @@
+# Cas le plus courant : un serveur MCP, quelques tools, un jeton de service.
+apiVersion: mcp.platform.example.com/v1alpha1
+kind: MCPServer
+metadata:
+  name: jira-mcp
+spec:
+  description: Lecture et mise à jour des tickets Jira
+  owner:
+    team: support-tools
+    contact: support-tools@example.com
+  host: jira-mcp.example.com
+  tools:
+    include:
+      - get_ticket
+      - update_ticket
+  auth:
+    apiKey:
+      secretName: jira-mcp-token   # Secret existant, clé "apiKey"

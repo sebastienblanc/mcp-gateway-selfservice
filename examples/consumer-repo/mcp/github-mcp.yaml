@@ -1,0 +1,22 @@
+# Filtre par expression régulière + jeton personnel du client prioritaire sur le jeton de service.
+apiVersion: mcp.platform.example.com/v1alpha1
+kind: MCPServer
+metadata:
+  name: github
+spec:
+  description: Issues et pull requests GitHub en lecture seule
+  owner:
+    team: dev-experience
+  host: api.githubcopilot.com
+  path: /mcp/x/issues/readonly
+  tools:
+    includeRegex:
+      - .*issues?.*
+    exclude:
+      - delete_issue
+  auth:
+    apiKey:
+      secretName: github-mcp-token
+    forwardHeaders:
+      - from: X-GitHub-PAT
+        to: Authorization

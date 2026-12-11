@@ -1,0 +1,14 @@
+# Serveur interne avec AC privée, sans endpoint propre : accessible seulement via un MCPToolset.
+apiVersion: mcp.platform.example.com/v1alpha1
+kind: MCPServer
+metadata:
+  name: docs
+spec:
+  description: Recherche dans la documentation interne
+  owner:
+    team: knowledge
+  host: docs-mcp.corp.example.com
+  port: 8443
+  tls:
+    caConfigMap: corp-root-ca
+  expose: false

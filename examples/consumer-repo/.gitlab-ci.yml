@@ -1,0 +1,9 @@
+# Dépôt des équipes : rien d'autre à écrire que ces quelques lignes.
+include:
+  - project: platform/mcp-gateway-selfservice
+    ref: v1
+    file: ci/mcp-selfservice.gitlab-ci.yml
+
+variables:
+  MCP_PLATFORM_REF: v1
+  KUBE_CONTEXT: platform/k8s-agents:mcp-gateway

@@ -1,0 +1,16 @@
+# Un seul endpoint (/mcp/support-agent) pour un agent, avec le strict nécessaire de chaque serveur.
+# Les tools sont préfixés par le nom du serveur : jira-mcp__get_ticket, docs__search...
+apiVersion: mcp.platform.example.com/v1alpha1
+kind: MCPToolset
+metadata:
+  name: support-agent
+spec:
+  description: Outils de l'agent de support niveau 1
+  owner:
+    team: support-tools
+  servers:
+    - name: jira-mcp
+      tools:
+        include:
+          - get_ticket        # lecture seule : update_ticket n'est pas repris
+    - name: docs

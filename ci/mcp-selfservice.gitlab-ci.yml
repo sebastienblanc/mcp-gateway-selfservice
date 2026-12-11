@@ -1,0 +1,102 @@
+# Template de pipeline, hébergé dans le dépôt plateforme et inclus par les dépôts des équipes.
+#
+#   merge request  : validate  ->  plan (dry-run serveur + diff contre le cluster)
+#   branche défaut : validate  ->  deploy (apply + suppression de ce qui a disparu de Git)
+#
+# Les CR ne sont jamais appliquées : seul le résultat de la transformation l'est.
+
+stages: [validate, plan, deploy]
+
+variables:
+  MCP_PLATFORM_PROJECT: platform/mcp-gateway-selfservice   # dépôt contenant crds/, transformer/, ci/
+  MCP_PLATFORM_REF: main                                   # à figer sur un tag
+  MCP_CR_DIR: mcp                                          # répertoire des CR dans le dépôt de l'équipe
+  MCP_PYTHON_IMAGE: python:3.12-slim
+  MCP_KUBECTL_IMAGE: alpine/k8s:1.33.4
+  # KUBE_CONTEXT: <groupe>/<projet-agent>:<agent>   (agent GitLab pour Kubernetes), défini par dépôt
+
+.mcp-rule-mr: &mcp-rule-mr
+  if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+.mcp-rule-main: &mcp-rule-main
+  if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# Valide les CR (schéma des CRD + règles plateforme) et génère les ressources Agent Router.
+mcp:validate:
+  stage: validate
+  image: $MCP_PYTHON_IMAGE
+  rules:
+    - *mcp-rule-mr
+    - *mcp-rule-main
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq git > /dev/null
+    - git clone --quiet --depth 1 --branch "$MCP_PLATFORM_REF"
+      "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${MCP_PLATFORM_PROJECT}.git" /opt/mcp-platform
+    - pip install --quiet --no-cache-dir -r /opt/mcp-platform/transformer/requirements.txt
+  script:
+    - python /opt/mcp-platform/transformer/mcpgen.py render
+      --crs "$MCP_CR_DIR" --out rendered --source "$CI_PROJECT_PATH_SLUG"
+  artifacts:
+    paths: [rendered/]
+    expire_in: 1 week
+
+.mcp-kubectl:
+  image:
+    name: $MCP_KUBECTL_IMAGE
+    entrypoint: [""]
+  needs: ["mcp:validate"]
+  before_script:
+    - kubectl config use-context "$KUBE_CONTEXT"
+    - NS="$(cat rendered/namespace)"
+    - SELECTOR="$(cat rendered/selector)"
+    - TYPES="$(cat rendered/types)"
+    - PRUNE_ARGS="$(cat rendered/prune-args)"
+    - HAS_MANIFESTS="$(ls rendered/manifests/*.yaml 2>/dev/null | head -n 1)"
+    # Refuse d'écraser une ressource de même nom publiée par un autre dépôt.
+    - kubectl get "$TYPES" -n "$NS" -l "$(cat rendered/foreign-selector)" -o name > foreign.txt
+    - |
+      if grep -Fxf rendered/objects foreign.txt > conflicts.txt; then
+        echo "Noms déjà utilisés par un autre dépôt :"; cat conflicts.txt; exit 1
+      fi
+
+# Sur merge request : ce que le merge changerait sur le cluster, sans rien modifier.
+mcp:plan:
+  extends: .mcp-kubectl
+  stage: plan
+  rules:
+    - *mcp-rule-mr
+  script:
+    - |
+      if [ -z "$HAS_MANIFESTS" ]; then
+        echo "Plus aucune CR : les ressources suivantes seraient supprimées :"
+        kubectl get "$TYPES" -n "$NS" -l "$SELECTOR" -o name
+        exit 0
+      fi
+    # Validation par l'API server, donc contre les vraies CRD Agent Router installées.
+    - kubectl apply --dry-run=server -n "$NS" -f rendered/manifests
+    - |
+      rc=0
+      kubectl diff -n "$NS" -f rendered/manifests --prune -l "$SELECTOR" $PRUNE_ARGS | tee plan.diff || rc=$?
+      # kubectl diff : 0 = aucun écart, 1 = écarts, >1 = erreur
+      if [ "$rc" -gt 1 ]; then exit "$rc"; fi
+  artifacts:
+    paths: [plan.diff]
+    expire_in: 1 week
+
+# Après merge : applique et supprime ce qui n'est plus décrit dans Git (pour ce dépôt uniquement).
+mcp:deploy:
+  extends: .mcp-kubectl
+  stage: deploy
+  rules:
+    - *mcp-rule-main
+  resource_group: mcp-gateway
+  environment:
+    name: mcp-gateway
+  script:
+    - |
+      if [ -z "$HAS_MANIFESTS" ]; then
+        kubectl delete "$TYPES" -n "$NS" -l "$SELECTOR" --ignore-not-found
+        exit 0
+      fi
+    - kubectl apply -n "$NS" -f rendered/manifests --prune -l "$SELECTOR" $PRUNE_ARGS
+    - kubectl get "$TYPES" -n "$NS" -l "$SELECTOR"

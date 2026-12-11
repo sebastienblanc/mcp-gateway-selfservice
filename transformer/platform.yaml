@@ -1,0 +1,36 @@
+# Configuration détenue par l'équipe plateforme. Les utilisateurs n'y touchent pas :
+# tout ce qui relève de la gateway est ici, pas dans les CR.
+
+# Namespace où sont créées les ressources générées (et où vivent les Secrets référencés).
+namespace: mcp-gateway
+
+# Gateway (Gateway API) à laquelle les MCPRoute sont rattachées.
+gateway:
+  name: agent-router
+  namespace: mcp-gateway
+
+# Les endpoints sont publiés sous <pathPrefix>/<metadata.name>.
+pathPrefix: /mcp
+
+# Versions d'API des ressources générées : à aligner sur ce qui est installé sur le cluster.
+apiVersions:
+  mcpRoute: aigateway.envoyproxy.io/v1beta1
+  backend: gateway.envoyproxy.io/v1alpha1
+  backendTLSPolicy: gateway.networking.k8s.io/v1
+
+# Garde-fous sur les hôtes cibles (évite qu'une CR pointe vers un service interne du cluster).
+hosts:
+  allowedSuffixes: []          # vide = tout domaine non interdit ; ex. [".example.com"]
+  deniedSuffixes: [".svc", ".cluster.local", ".local", ".internal"]
+  allowPlainHTTP: false
+
+# Authentification des clients, identique pour toutes les routes.
+# Le bloc est recopié tel quel dans spec.securityPolicy de chaque MCPRoute.
+clientSecurityPolicy: {}
+# clientSecurityPolicy:
+#   oauth:
+#     issuer: https://idp.example.com/realms/platform
+#     audiences: ["https://mcp.example.com/mcp"]
+#     protectedResourceMetadata:
+#       resource: https://mcp.example.com/mcp
+#       scopesSupported: ["mcp:read", "mcp:write"]

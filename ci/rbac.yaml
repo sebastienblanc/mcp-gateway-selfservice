@@ -1,0 +1,35 @@
+# Droits de l'identité utilisée par la pipeline (appliqué une fois par l'équipe plateforme).
+# Le dépôt d'une équipe contrôle son .gitlab-ci.yml : c'est ce Role, et non le template,
+# qui garantit qu'une pipeline ne peut toucher qu'aux trois types générés, dans ce namespace.
+# Aucun accès aux Secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mcp-selfservice-deployer
+  namespace: mcp-gateway
+rules:
+  - apiGroups: ["aigateway.envoyproxy.io"]
+    resources: ["mcproutes"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["gateway.envoyproxy.io"]
+    resources: ["backends"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["backendtlspolicies"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mcp-selfservice-deployer
+  namespace: mcp-gateway
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: mcp-selfservice-deployer
+subjects:
+  # Avec l'agent GitLab en mode impersonation (ci_access), les jobs portent ce groupe.
+  # À remplacer par un ServiceAccount si la pipeline utilise un kubeconfig.
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: gitlab:ci_job

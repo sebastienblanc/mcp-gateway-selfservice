@@ -1,0 +1,146 @@
+# CRD "contrat" : elle n'est JAMAIS appliquée sur le cluster.
+# Elle sert de schéma de validation et de documentation pour les CR déposées
+# dans le dépôt Git des équipes ; la pipeline les transforme en ressources
+# Agent Router (MCPRoute, Backend, BackendTLSPolicy).
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: mcpservers.mcp.platform.example.com
+spec:
+  group: mcp.platform.example.com
+  scope: Namespaced
+  names:
+    kind: MCPServer
+    listKind: MCPServerList
+    plural: mcpservers
+    singular: mcpserver
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [apiVersion, kind, metadata, spec]
+          properties:
+            apiVersion:
+              type: string
+            kind:
+              type: string
+            metadata:
+              type: object
+            spec:
+              type: object
+              required: [host]
+              properties:
+                description:
+                  description: Texte libre, à quoi sert ce serveur MCP.
+                  type: string
+                  maxLength: 256
+                owner:
+                  description: Équipe responsable du serveur MCP.
+                  type: object
+                  required: [team]
+                  properties:
+                    team:
+                      type: string
+                      maxLength: 63
+                    contact:
+                      description: Adresse ou canal de contact de l'équipe.
+                      type: string
+                      maxLength: 128
+                host:
+                  description: Nom DNS du serveur MCP (sans schéma ni chemin).
+                  type: string
+                  maxLength: 253
+                  pattern: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'
+                port:
+                  description: Port du serveur MCP. Par défaut 443 en https, 80 en http.
+                  type: integer
+                  minimum: 1
+                  maximum: 65535
+                scheme:
+                  type: string
+                  enum: [https, http]
+                  default: https
+                path:
+                  description: Chemin de l'endpoint MCP (Streamable HTTP) sur le serveur.
+                  type: string
+                  pattern: '^/'
+                  default: /mcp
+                tls:
+                  type: object
+                  properties:
+                    caConfigMap:
+                      description: >-
+                        ConfigMap (clé ca.crt) contenant l'AC privée du serveur.
+                        Absent : les AC système sont utilisées.
+                      type: string
+                tools:
+                  description: >-
+                    Filtre des tools exposés. Sans filtre, tous les tools du
+                    serveur sont exposés. Les exclusions l'emportent toujours.
+                  type: object
+                  properties:
+                    include:
+                      type: array
+                      maxItems: 200
+                      items:
+                        type: string
+                        minLength: 1
+                    includeRegex:
+                      type: array
+                      maxItems: 50
+                      items:
+                        type: string
+                        minLength: 1
+                    exclude:
+                      type: array
+                      maxItems: 200
+                      items:
+                        type: string
+                        minLength: 1
+                    excludeRegex:
+                      type: array
+                      maxItems: 50
+                      items:
+                        type: string
+                        minLength: 1
+                auth:
+                  description: Authentification de la gateway vers le serveur MCP.
+                  type: object
+                  properties:
+                    apiKey:
+                      description: >-
+                        Jeton de service injecté par la gateway. Le Secret doit
+                        exister dans le namespace de la gateway, avec la clé
+                        "apiKey". Il n'est jamais stocké dans Git.
+                      type: object
+                      required: [secretName]
+                      properties:
+                        secretName:
+                          type: string
+                          maxLength: 253
+                        header:
+                          description: En-tête cible. Par défaut Authorization (préfixe Bearer).
+                          type: string
+                    forwardHeaders:
+                      description: En-têtes du client transmis tels quels au serveur MCP.
+                      type: array
+                      maxItems: 10
+                      items:
+                        type: object
+                        required: [from]
+                        properties:
+                          from:
+                            description: En-tête reçu du client.
+                            type: string
+                          to:
+                            description: En-tête envoyé au serveur (par défaut identique).
+                            type: string
+                expose:
+                  description: >-
+                    true : le serveur a son propre endpoint <pathPrefix>/<name>.
+                    false : il n'est accessible qu'au travers d'un MCPToolset.
+                  type: boolean
+                  default: true
